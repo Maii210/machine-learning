@@ -1,0 +1,25 @@
+# Dataset (muy pesado para GitHub, ~254 MB)
+archive/
+archive.zip
+
+# Modelos entrenados (~172 MB)
+reconocimiento_audio/models/
+
+# Cache de datos preprocesados
+reconocimiento_audio/data/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
