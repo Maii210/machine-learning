@@ -1,8 +1,12 @@
-# Dataset (muy pesado para GitHub, ~254 MB)
+# Dataset Kaggle original (ya no se usa)
 archive/
 archive.zip
 
-# Modelos entrenados (~172 MB)
+# Dataset de voces propias (audios pesados)
+reconocimiento_audio/dataset/
+reconocimiento_audio/audios_raw/
+
+# Modelos entrenados
 reconocimiento_audio/models/
 
 # Cache de datos preprocesados

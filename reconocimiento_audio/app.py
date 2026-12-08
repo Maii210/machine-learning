@@ -5,28 +5,28 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from src.config import SPEAKERS, SPEAKER_LABELS, KAGGLE_DATA, MODELS, RESULTS
+from src.config import SPEAKERS, SPEAKER_LABELS, DATASET, MODELS, RESULTS
 from src.preprocessing import features
 
 st.set_page_config(page_title='Reconocimiento de Hablantes | Grupo 22', layout='wide')
 st.title('Reconocimiento de Hablantes · Grupo 22')
-st.caption('CNN sobre espectrogramas Mel — Dataset Kaggle Speaker Recognition')
+st.caption('CNN + K-Means + HDBSCAN sobre espectrogramas Mel — Voces del Grupo 22')
 
 page = st.sidebar.radio('Módulos', ['Dataset', 'Reconocimiento', 'Evaluación'])
 
 # ─────────────────────────── DATASET ───────────────────────────
 if page == 'Dataset':
-    st.header('Dataset: Speaker Recognition (Kaggle)')
+    st.header('Dataset: Voces del Grupo 22')
     st.markdown("""
-    **Fuente:** [Speaker Recognition Dataset](https://www.kaggle.com/datasets/kongaevans/speaker-recognition-dataset)
-
-    Clips de audio de **1 segundo**, 16 kHz, PCM-WAV, extraídos de discursos de 5 líderes mundiales.
+    Dataset propio con grabaciones de los **7 integrantes** del grupo.
+    Cada integrante grabó ~1-2 minutos de audio que se cortaron en clips de **1 segundo**.
     El modelo los transforma en **espectrogramas Mel** para alimentar una CNN.
     """)
 
     data = []
     for speaker, label in zip(SPEAKERS, SPEAKER_LABELS):
-        count = len(list((KAGGLE_DATA / speaker).glob('*.wav')))
+        speaker_dir = DATASET / speaker
+        count = len(list(speaker_dir.glob('*.wav'))) if speaker_dir.exists() else 0
         data.append({'Hablante': label, 'Carpeta': speaker, 'Muestras': count})
     df = pd.DataFrame(data)
 
@@ -44,32 +44,36 @@ if page == 'Dataset':
         'Hablante', range(len(SPEAKERS)),
         format_func=lambda i: SPEAKER_LABELS[i],
     )
-    sample_dir = KAGGLE_DATA / SPEAKERS[speaker_idx]
-    samples = sorted(sample_dir.glob('*.wav'))[:20]
-    sample_idx = c2.selectbox(
-        'Muestra', range(len(samples)),
-        format_func=lambda i: samples[i].name,
-    )
+    sample_dir = DATASET / SPEAKERS[speaker_idx]
+    samples = sorted(sample_dir.glob('*.wav'))[:20] if sample_dir.exists() else []
 
-    sample_path = samples[sample_idx]
-    st.audio(str(sample_path))
-    try:
-        x = features(sample_path)
-        fig, ax = plt.subplots(figsize=(8, 3))
-        ax.imshow(x[:, :, 0], origin='lower', aspect='auto', cmap='magma')
-        ax.set_xlabel('Tiempo (frames)')
-        ax.set_ylabel('Bandas Mel')
-        ax.set_title(f'Espectrograma Mel — {SPEAKER_LABELS[speaker_idx]}')
-        st.pyplot(fig)
-        plt.close(fig)
-    except Exception as e:
-        st.error(str(e))
+    if not samples:
+        st.warning(f'No hay clips para {SPEAKER_LABELS[speaker_idx]}. '
+                   'Ejecutá: python cortar_audio.py')
+    else:
+        sample_idx = c2.selectbox(
+            'Muestra', range(len(samples)),
+            format_func=lambda i: samples[i].name,
+        )
+        sample_path = samples[sample_idx]
+        st.audio(str(sample_path))
+        try:
+            x = features(sample_path)
+            fig, ax = plt.subplots(figsize=(8, 3))
+            ax.imshow(x[:, :, 0], origin='lower', aspect='auto', cmap='magma')
+            ax.set_xlabel('Tiempo (frames)')
+            ax.set_ylabel('Bandas Mel')
+            ax.set_title(f'Espectrograma Mel — {SPEAKER_LABELS[speaker_idx]}')
+            st.pyplot(fig)
+            plt.close(fig)
+        except Exception as e:
+            st.error(str(e))
 
 # ─────────────────────── RECONOCIMIENTO ────────────────────────
 elif page == 'Reconocimiento':
     st.header('Identificar hablante')
     st.info('Sube un archivo WAV o graba desde el micrófono. '
-            'Ambos modelos (CNN y K-Means) predicen a cuál de los 5 hablantes se parece más.')
+            'Los 3 modelos predicen a cuál de los 7 integrantes se parece más.')
 
     mode = st.radio('Entrada de audio', ['Archivo WAV', 'Micrófono'], horizontal=True)
     if mode == 'Micrófono':
@@ -80,6 +84,8 @@ elif page == 'Reconocimiento':
     if audio and st.button('Analizar', type='primary'):
         cnn_path = MODELS / 'hablantes.keras'
         kmeans_path = MODELS / 'kmeans_model.pkl'
+        hdbscan_path = MODELS / 'hdbscan_model.pkl'
+
         if not cnn_path.exists():
             st.warning('Primero entrena el modelo CNN:\n\n'
                        '```\npython -m src.train\n```')
@@ -107,17 +113,18 @@ elif page == 'Reconocimiento':
                 from src.predict import load_model, predict
                 scores = predict(load_model(), x)
 
-                col_cnn, col_km = st.columns(2)
+                col_cnn, col_km, col_hdb = st.columns(3)
                 with col_cnn:
-                    st.subheader('CNN (supervisado)')
+                    st.subheader('CNN')
+                    st.caption('Supervisado')
                     st.metric('Hablante', scores[0][0])
                     st.metric('Confianza', f'{scores[0][1] * 100:.1f}%')
                     st.bar_chart(pd.Series(dict(scores)))
-                    st.caption('98.3% accuracy en test')
 
                 # --- K-Means (no supervisado) ---
                 with col_km:
-                    st.subheader('K-Means (no supervisado)')
+                    st.subheader('K-Means')
+                    st.caption('No supervisado')
                     if kmeans_path.exists():
                         import joblib
                         pca_model = joblib.load(MODELS / 'kmeans_pca.pkl')
@@ -135,16 +142,47 @@ elif page == 'Reconocimiento':
                         km_scores = []
                         for ci in range(len(SPEAKER_LABELS)):
                             mapped_idx = mapping.get(ci, ci)
-                            km_scores.append((SPEAKER_LABELS[mapped_idx], float(sim_norm[ci])))
+                            if mapped_idx < len(SPEAKER_LABELS):
+                                km_scores.append((SPEAKER_LABELS[mapped_idx], float(sim_norm[ci])))
                         km_scores.sort(key=lambda s: s[1], reverse=True)
 
                         st.metric('Hablante', SPEAKER_LABELS[label_idx])
                         st.metric('Similitud', f'{sim_norm[cluster] * 100:.1f}%')
                         st.bar_chart(pd.Series(dict(km_scores)))
-                        st.caption('40.0% accuracy en test')
                     else:
-                        st.warning('Entrena K-Means primero:\n\n'
-                                   '```\npython -m src.clustering\n```')
+                        st.warning('Ejecutá: python -m src.clustering')
+
+                # --- HDBSCAN (no supervisado) ---
+                with col_hdb:
+                    st.subheader('HDBSCAN')
+                    st.caption('No supervisado')
+                    if hdbscan_path.exists():
+                        import joblib
+                        hdb_data = joblib.load(hdbscan_path)
+                        pca_hdb = joblib.load(MODELS / 'hdbscan_pca.pkl')
+                        hdb_mapping = joblib.load(MODELS / 'hdbscan_mapping.pkl')
+
+                        x_flat = x.reshape(1, -1)
+                        x_pca = pca_hdb.transform(x_flat)
+
+                        from src.hdbscan_model import predict_hdbscan
+                        pred_label, memberships = predict_hdbscan(
+                            x_pca, hdb_data, hdb_mapping, len(SPEAKERS)
+                        )
+
+                        if pred_label >= 0 and pred_label < len(SPEAKER_LABELS):
+                            st.metric('Hablante', SPEAKER_LABELS[pred_label])
+                        else:
+                            st.metric('Hablante', 'No identificado (ruido)')
+
+                        hdb_scores = []
+                        for i, lbl in enumerate(SPEAKER_LABELS):
+                            hdb_scores.append((lbl, float(memberships[i]) if i < len(memberships) else 0.0))
+                        hdb_scores.sort(key=lambda s: s[1], reverse=True)
+                        st.bar_chart(pd.Series(dict(hdb_scores)))
+                    else:
+                        st.warning('Ejecutá: python -m src.hdbscan_model')
+
             except Exception as e:
                 st.error(str(e))
 
@@ -157,7 +195,7 @@ else:
         st.info('Ejecuta primero el entrenamiento y la evaluación:\n\n'
                 '```\npython -m src.train\npython -m src.evaluate\n```')
     else:
-        st.subheader('Métricas de clasificación')
+        st.subheader('Métricas de clasificación (CNN)')
         df = pd.read_csv(metrics_path, index_col=0)
         st.dataframe(df.style.format('{:.4f}', na_rep=''), use_container_width=True)
 
@@ -175,14 +213,9 @@ else:
                 st.subheader('Curvas de entrenamiento')
                 st.image(str(curves_path))
 
-        # ── K-Means + PCA (no supervisado) ──
+        # ── K-Means + PCA ──
         st.divider()
         st.subheader('Modelo no supervisado: K-Means + PCA')
-        st.markdown("""
-        Como comparación, se aplicó **K-Means** (k=5) sobre los espectrogramas
-        reducidos con **PCA** (50 componentes, 84.9% varianza).
-        Se usó el **método húngaro** para mapear clusters a etiquetas reales.
-        """)
 
         col3, col4 = st.columns(2)
         clustering_path = RESULTS / 'clustering_pca.png'
@@ -193,17 +226,21 @@ else:
         comparacion_path = RESULTS / 'comparacion_modelos.png'
         if comparacion_path.exists():
             with col4:
-                st.image(str(comparacion_path), caption='CNN (98.3%) vs K-Means (40.0%)')
+                st.image(str(comparacion_path), caption='Comparación de modelos')
 
-        st.markdown("""
-        | Métrica | Valor |
-        |---------|-------|
-        | Accuracy (test) | 40.0% |
-        | Adjusted Rand Index | 0.207 |
-        | Normalized Mutual Info | 0.253 |
-        | Silhouette Score | 0.285 |
+        # ── HDBSCAN ──
+        st.divider()
+        st.subheader('Modelo no supervisado: HDBSCAN + PCA')
 
-        **Conclusión:** La CNN supervisada supera ampliamente al clustering
-        no supervisado, demostrando que las etiquetas son esenciales para
-        tareas de reconocimiento de hablantes.
-        """)
+        col5, col6 = st.columns(2)
+        hdbscan_path = RESULTS / 'hdbscan_pca.png'
+        if hdbscan_path.exists():
+            with col5:
+                st.image(str(hdbscan_path), caption='PCA 2D: clusters HDBSCAN')
+
+        hdbscan_metrics_path = RESULTS / 'hdbscan_metricas.csv'
+        if hdbscan_metrics_path.exists():
+            with col6:
+                st.subheader('Métricas HDBSCAN')
+                df_hdb = pd.read_csv(hdbscan_metrics_path, index_col=0)
+                st.dataframe(df_hdb.style.format('{:.4f}', na_rep=''), use_container_width=True)

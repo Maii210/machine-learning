@@ -1,23 +1,27 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-KAGGLE_DATA = ROOT.parent / 'archive' / '16000_pcm_speeches'
+DATASET = ROOT / 'dataset'
 MODELS = ROOT / 'models'
 RESULTS = ROOT / 'resultados'
 
 SPEAKERS = [
-    'Benjamin_Netanyau',
-    'Jens_Stoltenberg',
-    'Julia_Gillard',
-    'Magaret_Tarcher',
-    'Nelson_Mandela',
+    'Victor_Avalos',
+    'Stefany_Espinoza',
+    'Willian_Gonza',
+    'Alexander_Oropeza',
+    'Boris_Ramos',
+    'Miguel_Rodriguez',
+    'Mariel_Terrazas',
 ]
 SPEAKER_LABELS = [
-    'B. Netanyahu',
-    'J. Stoltenberg',
-    'J. Gillard',
-    'M. Thatcher',
-    'N. Mandela',
+    'V. Avalos',
+    'S. Espinoza',
+    'W. Gonza',
+    'A. Oropeza',
+    'B. Ramos',
+    'M. Rodríguez',
+    'M. Terrazas',
 ]
 
 SR = 22050

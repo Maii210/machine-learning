@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
 from sklearn.metrics import (
+    accuracy_score, f1_score, recall_score,
     adjusted_rand_score, normalized_mutual_info_score,
     silhouette_score, confusion_matrix,
 )
@@ -63,19 +64,28 @@ def run_clustering():
     joblib.dump(cluster_to_label, MODELS / 'kmeans_mapping.pkl')
     print(f'Modelos guardados en {MODELS}')
 
-    # Métricas
-    acc_train = np.mean(mapped_train == y_train)
-    acc_test = np.mean(mapped_test == y_test)
+    # Métricas obligatorias
+    acc_test = accuracy_score(y_test, mapped_test)
+    sens = recall_score(y_test, mapped_test, average='weighted', zero_division=0)
+    f1 = f1_score(y_test, mapped_test, average='weighted', zero_division=0)
     ari = adjusted_rand_score(y_test, clusters_test)
     nmi = normalized_mutual_info_score(y_test, clusters_test)
     sil = silhouette_score(X_test_pca, clusters_test)
 
     print(f'\n--- Resultados K-Means ---')
-    print(f'Accuracy (train): {acc_train:.4f}')
-    print(f'Accuracy (test):  {acc_test:.4f}')
-    print(f'Adjusted Rand Index:        {ari:.4f}')
-    print(f'Normalized Mutual Info:     {nmi:.4f}')
-    print(f'Silhouette Score:           {sil:.4f}')
+    print(f'Exactitud (Accuracy):     {acc_test:.4f}')
+    print(f'Sensibilidad (Recall):    {sens:.4f}')
+    print(f'F1-Score:                 {f1:.4f}')
+    print(f'Adjusted Rand Index:      {ari:.4f}')
+    print(f'Normalized Mutual Info:   {nmi:.4f}')
+    print(f'Silhouette Score:         {sil:.4f}')
+
+    import pandas as pd_
+    metrics_df = pd_.DataFrame({
+        'Métrica': ['Accuracy', 'Sensibilidad', 'F1-Score', 'ARI', 'NMI', 'Silhouette'],
+        'Valor': [acc_test, sens, f1, ari, nmi, sil],
+    }).set_index('Métrica')
+    metrics_df.to_csv(RESULTS / 'kmeans_metricas.csv')
 
     # --- Figuras ---
 
@@ -83,14 +93,14 @@ def run_clustering():
     pca_2d = PCA(n_components=2, random_state=42)
     X_2d = pca_2d.fit_transform(X_test_flat)
 
-    colors = ['#2196F3', '#4CAF50', '#FF9800', '#E91E63', '#9C27B0']
+    colors = ['#2196F3', '#4CAF50', '#FF9800', '#E91E63', '#9C27B0', '#00BCD4', '#795548']
 
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
 
     # Real labels
     for i, label in enumerate(SPEAKER_LABELS):
         mask = y_test == i
-        axes[0].scatter(X_2d[mask, 0], X_2d[mask, 1], c=colors[i],
+        axes[0].scatter(X_2d[mask, 0], X_2d[mask, 1], c=colors[i % len(colors)],
                         label=label, alpha=0.5, s=12)
     axes[0].set_title('Etiquetas reales')
     axes[0].set_xlabel('PC 1')
@@ -100,7 +110,7 @@ def run_clustering():
     # Cluster labels (mapped)
     for i, label in enumerate(SPEAKER_LABELS):
         mask = mapped_test == i
-        axes[1].scatter(X_2d[mask, 0], X_2d[mask, 1], c=colors[i],
+        axes[1].scatter(X_2d[mask, 0], X_2d[mask, 1], c=colors[i % len(colors)],
                         label=label, alpha=0.5, s=12)
     axes[1].set_title(f'Clusters K-Means (accuracy: {acc_test:.1%})')
     axes[1].set_xlabel('PC 1')

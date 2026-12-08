@@ -1,34 +1,104 @@
-# Audio CNN — Grupo 22
-Prototipo académico local de clasificación de cinco sonidos e identificación cerrada de tres hablantes voluntarios. Dos CNN 2D independientes sobre espectrogramas log-Mel (128 × 130 × 1). No es un sistema de autenticación ni reconoce desconocidos de forma fiable.
+# Reconocimiento de Hablantes — Grupo 22
 
-## Instalación Windows / PowerShell
-Instala Python 3.11 de 64 bits, abre esta carpeta en VS Code y ejecuta:
+Proyecto de Ciencia de Datos y Machine Learning, UMSS.
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m streamlit run app.py
+Identifica a los **7 integrantes del grupo** a partir de grabaciones de voz usando 3 modelos:
+- **CNN** (supervisado): Red neuronal convolucional sobre espectrogramas Mel
+- **K-Means + PCA** (no supervisado): Clustering con reducción de dimensionalidad
+- **HDBSCAN + PCA** (no supervisado): Clustering basado en densidad
+
+## Requisitos
+
+```bash
+pip install -r requirements.txt
 ```
 
-## Recopilación
-En Dataset selecciona participante, sonido, sesión y conjunto. Graba un clip individual de hasta 3 segundos o carga WAV. Obtén consentimiento. Usa por ejemplo diez sesiones independientes por participante, siete para train, una o dos para val y las restantes para test; con 20 sesiones usa 14/3/3. Cada sesión debe contener todas las categorías. Objetivo inicial: 100 clips por participante y categoría, 1500 en total, no un mínimo obligatorio. Varía frases, micrófonos y condiciones; todos deben decir algunas frases iguales. No copies clips ni dividas una grabación original entre conjuntos. Usa identificadores de sesión distintos para jornadas independientes. Guarda el dataset de forma privada.
+Dependencias principales: TensorFlow, librosa, scikit-learn, hdbscan, streamlit, matplotlib, joblib.
 
-## Entrenamiento
-En otra terminal de la misma carpeta:
+## Preparar el dataset
 
-```powershell
-.\.venv\Scripts\python.exe -m src.train --epochs 50
-.\.venv\Scripts\python.exe -m src.evaluate
+1. Cada integrante graba 1-2 minutos de audio (WAV, MP3 o M4A).
+2. Colocar los archivos en `audios_raw/` con el nombre del integrante:
+   ```
+   audios_raw/
+   ├── Victor_Avalos.wav
+   ├── Stefany_Espinoza.wav
+   ├── Willian_Gonza.wav
+   ├── Alexander_Oropeza.wav
+   ├── Boris_Ramos.wav
+   ├── Miguel_Rodriguez.wav
+   └── Mariel_Terrazas.wav
+   ```
+3. Ejecutar el script de corte:
+   ```bash
+   python cortar_audio.py
+   ```
+   Genera clips de 1 segundo en `dataset/<nombre>/`.
+
+## Entrenar los modelos
+
+```bash
+# 1. CNN (supervisado)
+python -m src.train
+
+# 2. Evaluar CNN
+python -m src.evaluate
+
+# 3. K-Means (no supervisado)
+python -m src.clustering
+
+# 4. HDBSCAN (no supervisado)
+python -m src.hdbscan_model
 ```
 
-Para comprobar el flujo con un dataset pequeño puedes usar --epochs 2. No interpretes esa prueba como evaluación definitiva. El entrenamiento exige las cinco clases y los tres hablantes en train y val; la evaluación exige lo mismo en test. Los modelos quedan en models/ y las métricas reales en resultados/. No ajustes hiperparámetros usando test. Evalúa también el flujo completo con grabaciones nuevas, incluyendo ruido, silencio y sonidos desconocidos; registra errores y limitaciones.
+## Ejecutar la aplicación web
 
-## Uso
-En Reconocimiento graba o carga WAV de hasta tres segundos, confirma si es un participante autorizado y presiona Analizar. La CNN de hablantes solo se ejecuta cuando la CNN de sonidos predice PALABRA. En Evaluación se muestran métricas y gráficas después de ejecutar evaluate. Los puntajes Softmax no son confianza calibrada. Los modelos se entrenan desde cero con datos del grupo; no se incluyen grabaciones ni pesos entrenados. Los resultados de las dos CNN se evalúan por separado, no equivalen a la exactitud del sistema combinado.
+```bash
+streamlit run app.py
+```
 
-## Evidencias para el informe
-Captura la tabla del dataset, espectrogramas reales, terminal de entrenamiento, curvas de accuracy/loss, matrices de confusión, reportes y predicciones sobre clips nuevos. No inventes cifras.
+La app tiene 3 páginas:
+- **Dataset**: Visualización del dataset y espectrogramas
+- **Reconocimiento**: Subir audio o grabar para identificar hablante (3 modelos)
+- **Evaluación**: Métricas, matrices de confusión y comparación de modelos
 
-## Archivos
-src/config.py: parámetros; dataset.py: metadatos y carga; preprocessing.py: señal y Mel; modelo.py: CNN; train.py: entrenamiento; evaluate.py: métricas; predict.py: inferencia; app.py: interfaz.
+## Métricas
+
+Cada modelo reporta como mínimo:
+- **Exactitud (Accuracy)**
+- **Sensibilidad (Recall)**
+- **F1-Score**
+
+## Estructura del proyecto
+
+```
+reconocimiento_audio/
+├── app.py                 # Aplicación Streamlit
+├── cortar_audio.py        # Script para cortar audios largos
+├── requirements.txt       # Dependencias
+├── src/
+│   ├── config.py          # Configuración (hablantes, rutas)
+│   ├── preprocessing.py   # Extracción de espectrogramas Mel
+│   ├── dataset.py         # Carga y división del dataset
+│   ├── modelo.py          # Arquitectura CNN
+│   ├── train.py           # Entrenamiento CNN
+│   ├── evaluate.py        # Evaluación y métricas CNN
+│   ├── predict.py         # Predicción con modelo entrenado
+│   ├── clustering.py      # K-Means + PCA
+│   └── hdbscan_model.py   # HDBSCAN + PCA
+├── dataset/               # Clips de audio por hablante
+├── models/                # Modelos entrenados (no en git)
+└── resultados/            # Figuras y métricas generadas
+```
+
+## Integrantes
+
+| # | Nombre |
+|---|--------|
+| 1 | Avalos Serrano Victor Luis |
+| 2 | Espinoza Usnaya Stefany |
+| 3 | Gonza Rojas Willian D. |
+| 4 | Oropeza Bañado Alexander |
+| 5 | Ramos Gabriel Boris Javier |
+| 6 | Rodríguez Peña Miguel |
+| 7 | Terrazas Villarroel Mariel |

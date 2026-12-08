@@ -4,7 +4,10 @@ import pandas as pd
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from sklearn.metrics import classification_report, ConfusionMatrixDisplay
+from sklearn.metrics import (
+    classification_report, ConfusionMatrixDisplay,
+    accuracy_score, f1_score, recall_score,
+)
 from tensorflow import keras
 from .config import MODELS, RESULTS
 from .dataset import load_arrays
@@ -20,7 +23,17 @@ def evaluate():
 
     pred = model.predict(X_test, verbose=0).argmax(axis=1)
 
-    # Reporte de clasificación
+    # Métricas obligatorias
+    acc = accuracy_score(y_test, pred)
+    sens = recall_score(y_test, pred, average='weighted', zero_division=0)
+    f1 = f1_score(y_test, pred, average='weighted', zero_division=0)
+
+    print(f'=== Métricas obligatorias (CNN) ===')
+    print(f'Exactitud (Accuracy):     {acc:.4f}')
+    print(f'Sensibilidad (Recall):    {sens:.4f}')
+    print(f'F1-Score:                 {f1:.4f}\n')
+
+    # Reporte de clasificación completo
     print(classification_report(
         y_test, pred,
         labels=np.arange(len(labels)),
@@ -62,7 +75,6 @@ def evaluate():
     fig.savefig(RESULTS / 'hablantes_curvas.png', dpi=150)
     plt.close(fig)
 
-    print(f'Accuracy: {report["accuracy"]:.4f}')
     print(f'Resultados guardados en {RESULTS}')
 
 
