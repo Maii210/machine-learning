@@ -142,7 +142,6 @@ def run_clustering():
     print(f'Guardado: {RESULTS / "comparacion_modelos.png"}')
 
     return {
-        'acc_train': acc_train,
         'acc_test': acc_test,
         'ari': ari,
         'nmi': nmi,
